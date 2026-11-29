@@ -7,7 +7,7 @@ from collections.abc import (
     Iterable,  # Iterable[str] - Cokoliv obsahující texty, co se dá projít cyklem - je schopen přijmout set, list, tuple i generátor
 )
 
-from .models import Snippet
+from ..models import Snippet
 from .text import iter_tokens
 
 

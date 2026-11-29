@@ -15,7 +15,7 @@ import unicodedata
 from collections.abc import Iterator
 from pathlib import Path
 
-from .models import (
+from ..models import (
     BinaryFileError,
     EmptyFileError,
     FileInfo,
