@@ -55,7 +55,7 @@ def make_snippet(
     )  # původní pozice slov jsou počítané od začátku, ale náš náhled začíná až od start, proto se odečítá (posun o 3/0 kvůli prefixu)
     # shift je číslo, o které posuneme KAŽDOU pozici kvůli náhledu, který je sestaven z (prefix + chunk + suffix)
     highlights = [
-        (s + shift, min(e, end) + shift) for s, e in matches if s >= start and s < end
+        (s + shift, e + shift) for s, e in matches if s >= start and e <= end
     ]  # nový seznam souřadnic, filtr na slova uvnitř náhledu, nový začátek i konec
 
     return Snippet(
