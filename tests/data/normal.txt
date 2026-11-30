@@ -1,0 +1,2 @@
+Python supports generators and iterators.
+Iterator protocol is simple.
