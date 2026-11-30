@@ -21,6 +21,30 @@ def test_unknown_term_returns_empty():
     assert index.get_postings("java") == {}
 
 
+def test_remove_document_keeps_shared_term_and_drops_empty_one():
+    index = InvertedIndex()
+    index.add_document(0, "a.txt", [Token("python", 0), Token("je", 1)])
+    index.add_document(1, "b.txt", [Token("java", 0), Token("je", 1)])
+
+    index.remove_document(0)
+
+    assert index.get_postings("python") == {}  # slovo jen z dokumentu 0 zmizí
+    assert "python" not in index.postings  # a není tam ani jako prázdný záznam
+    assert index.get_postings("je") == {1: [1]}  # sdílené slovo zůstane
+    assert index.get_postings("java") == {1: [0]}
+    assert index.doc_count() == 1
+
+
+def test_remove_unknown_document_does_nothing():
+    index = InvertedIndex()
+    index.add_document(0, "a.txt", [Token("a", 0)])
+
+    index.remove_document(99)
+
+    assert index.doc_count() == 1
+    assert index.get_postings("a") == {0: [0]}
+
+
 def test_doc_count():
     index = InvertedIndex()
     index.add_document(0, "a.txt", [Token("a", 0)])
