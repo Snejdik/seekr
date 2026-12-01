@@ -1,24 +1,29 @@
-"""Obrácený index: ke každému slovu si pamatuje, kde se vyskytuje."""
+"""Obraceny index: ke kazdemu slovu si pamatuje, kde vsude se vyskytuje."""
+
+from collections import defaultdict
+
+from ..models import FileInfo, Token
 
 
 class InvertedIndex:
-    def __init__(self):
-        # slovo -> {číslo dokumentu: [pozice slova v dokumentu]}
-        self.postings = {}
-        # číslo dokumentu -> FileInfo (cesta, velikost, čas změny, hash)
-        self.documents = {}
-        # číslo dokumentu -> počet tokenů v dokumentu
-        self.lengths = {}
-        # cesta -> číslo dokumentu (poznáme, jestli soubor už v indexu je)
-        self.path_to_id = {}
-        # číslo, které dostane další přidaný dokument; nikdy se nevrací zpět
-        self.next_id = 0
+    def __init__(self) -> None:
+        # slovo -> {cislo dokumentu: [pozice slova v dokumentu]}
+        # defaultdict zalozi prazdny slovnik sam, kdyz slovo jeste neexistuje
+        self.postings: defaultdict[str, dict[int, list[int]]] = defaultdict(dict)
+        # cislo dokumentu -> FileInfo (cesta, velikost, cas zmeny, hash)
+        self.documents: dict[int, FileInfo] = {}
+        # cislo dokumentu -> pocet tokenu v dokumentu
+        self.lengths: dict[int, int] = {}
+        # cesta -> cislo dokumentu (poznam, jestli soubor uz v indexu je)
+        self.path_to_id: dict[str, int] = {}
+        # cislo pro dalsi pridany dokument, po smazani se nevraci zpet
+        self.next_id: int = 0
 
-    def add_document(self, info, tokens):
-        """Přidá dokument do indexu a vrátí jeho nové číslo.
+    def add_document(self, info: FileInfo, tokens: list[Token]) -> int:
+        """Prida dokument do indexu a vrati jeho nove cislo.
 
-        info je FileInfo souboru, tokens jsou jeho Tokeny z tokenize().
-        Je-li soubor se stejnou cestou už v indexu, starý záznam se nahradí.
+        info je FileInfo souboru, tokens je seznam Tokenu z tokenize().
+        Pokud soubor se stejnou cestou uz v indexu je, stary zaznam se smaze.
         """
         if info.path in self.path_to_id:
             self.remove_document(self.path_to_id[info.path])
@@ -31,23 +36,22 @@ class InvertedIndex:
         self.path_to_id[info.path] = doc_id
 
         for token in tokens:
-            if token.term not in self.postings:
-                self.postings[token.term] = {}
-            if doc_id not in self.postings[token.term]:
-                self.postings[token.term][doc_id] = []
-            self.postings[token.term][doc_id].append(token.position)
+            docs = self.postings[token.term]
+            if doc_id not in docs:
+                docs[doc_id] = []
+            docs[doc_id].append(token.position)
         return doc_id
 
-    def remove_document(self, doc_id):
-        """Odstraní dokument z indexu. Neznámé číslo dokumentu se ignoruje."""
+    def remove_document(self, doc_id: int) -> None:
+        """Smaze dokument z indexu. Kdyz tam neni, nic se nestane."""
         if doc_id not in self.documents:
             return
         del self.path_to_id[self.documents[doc_id].path]
         del self.documents[doc_id]
         del self.lengths[doc_id]
 
-        # Během procházení slovníku se z něj nesmí mazat, proto si prázdná
-        # slova nejdřív poznamenáme a smažeme je až potom.
+        # Pri prochazeni slovniku se z nej nesmi mazat. Prazdna slova si
+        # proto poznacim a smazu je az po cyklu.
         empty_terms = []
         for term, docs in self.postings.items():
             if doc_id in docs:
@@ -58,28 +62,29 @@ class InvertedIndex:
         for term in empty_terms:
             del self.postings[term]
 
-    def get_postings(self, term):
-        """Vrátí {doc_id: [pozice]} pro slovo. Neznámé slovo = prázdný slovník."""
+    def get_postings(self, term: str) -> dict[int, list[int]]:
+        """Vrati {doc_id: [pozice]} pro slovo. Neznamy termin da prazdny slovnik."""
+        # get misto [], aby se hledanim neexistujiciho slova nezalozil novy zaznam
         return self.postings.get(term, {})
 
-    def doc_count(self):
-        """Počet dokumentů v indexu."""
+    def doc_count(self) -> int:
+        """Vrati pocet dokumentu v indexu."""
         return len(self.documents)
 
-    def doc_length(self, doc_id):
-        """Počet tokenů dokumentu (potřebuje ranking)."""
+    def doc_length(self, doc_id: int) -> int:
+        """Vrati pocet tokenu dokumentu. Potrebuje ho ranking."""
         return self.lengths[doc_id]
 
-    def avg_doc_length(self):
-        """Průměrná délka dokumentu v kolekci; prázdný index = 0.0."""
+    def avg_doc_length(self) -> float:
+        """Vrati prumernou delku dokumentu. Prazdny index da 0.0."""
         if not self.lengths:
             return 0.0
         return sum(self.lengths.values()) / len(self.lengths)
 
-    def get_info(self, doc_id):
-        """FileInfo dokumentu (cesta, velikost, čas změny, hash)."""
+    def get_info(self, doc_id: int) -> FileInfo:
+        """Vrati FileInfo dokumentu (cesta, velikost, cas zmeny, hash)."""
         return self.documents[doc_id]
 
-    def get_doc_id(self, path):
-        """Číslo dokumentu podle cesty, nebo None, když soubor v indexu není."""
+    def get_doc_id(self, path: str) -> int | None:
+        """Vrati cislo dokumentu podle cesty. Kdyz soubor v indexu neni, vrati None."""
         return self.path_to_id.get(path)
