@@ -8,7 +8,7 @@ from pathlib import Path
 from semestralni_prace.models import FileInfo
 from semestralni_prace.ranking.changes import ChangeStatus
 from semestralni_prace.ranking.errors import RankingError
-from semestralni_prace.text import fingerprint
+from semestralni_prace.text_ui.text import fingerprint
 
 
 def classify_file(
@@ -27,7 +27,7 @@ def classify_file(
         st = p.stat()
     except OSError as exc:
         raise RankingError(
-            f"Nelze přečíst metadata souboru {norm_path}: {exc}"
+            f"Nelze precist metadata souboru {norm_path}: {exc}"
         ) from exc
 
     if st.st_size == existing.size and st.st_mtime == existing.mtime:

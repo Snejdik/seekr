@@ -10,7 +10,7 @@ import pytest
 from semestralni_prace.ranking.change_detector import classify_file, detect_changes
 from semestralni_prace.ranking.changes import ChangeStatus
 from semestralni_prace.ranking.errors import RankingError
-from semestralni_prace.text import fingerprint
+from semestralni_prace.text_ui.text import fingerprint
 
 
 def test_detect_changes_added_modified_deleted_unchanged(tmp_path: Path) -> None:
