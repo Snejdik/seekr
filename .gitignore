@@ -13,3 +13,13 @@ wheels/
 .pytest_cache/
 .ruff_cache/
 .DS_Store
+
+# Nástroje a editory (každý má vlastní, do repa nepatří)
+.serena/
+.tokensave/
+.claude/
+.idea/
+.vscode/
+
+# Tajemství
+.env
