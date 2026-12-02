@@ -99,6 +99,31 @@ def test_save_overwrites_old_file_and_leaves_no_tmp(
     assert not (tmp_path / "index.json.tmp").exists()
 
 
+def test_save_into_missing_folder_raises(index: InvertedIndex, tmp_path: Path) -> None:
+    with pytest.raises(IndexFileError, match="nelze ulozit"):
+        save_index(index, tmp_path / "neexistuje" / "index.json")
+
+
+def test_failed_save_keeps_old_file_and_removes_tmp(
+    index: InvertedIndex, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    file = tmp_path / "index.json"
+    save_index(InvertedIndex(), file)
+
+    def broken_dump(data: object, target: object) -> None:
+        target.write('{"format": "seekr-')  # pulka zapsana
+        raise OSError("disk je plny")
+
+    # monkeypatch na chvili nahradi json.dump a po testu ho vrati zpet
+    monkeypatch.setattr(json, "dump", broken_dump)
+
+    with pytest.raises(IndexFileError, match="nelze ulozit"):
+        save_index(index, file)
+
+    assert load_index(file).doc_count() == 0  # puvodni prazdny index zustal
+    assert not (tmp_path / "index.json.tmp").exists()
+
+
 def test_missing_file_raises(tmp_path: Path) -> None:
     with pytest.raises(IndexFileError, match="nelze otevrit"):
         load_index(tmp_path / "neexistuje.json")

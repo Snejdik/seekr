@@ -63,6 +63,8 @@ JSON umí mít jako klíč jen text, takže se `doc_id` uloží jako `"0"`. Při
 
 Index se nejdřív zapíše do `index.json.tmp` a pak ho `os.replace` přejmenuje na `index.json`. Přejmenování je jedna operace, takže cílový soubor je vždy celý starý, nebo celý nový. Kdyby program spadl uprostřed zápisu, zůstane starý index nepoškozený. Dočasný soubor je při přejmenování zavřený, což vyžaduje Windows.
 
+Když se zápis nepodaří (plný disk, neexistující složka, chybějící práva), `save_index` smaže dočasný soubor a vyhodí `IndexFileError`. Program tak nespadne s obyčejnou `OSError` a CLI chybu zachytí.
+
 ### Bezpečné načtení
 
 Načtení kontroluje soubor krok po kroku. Každý druh problému má vlastní výjimku, všechny dědí od `IndexFileError` a ta od `SearchEngineError`, takže je CLI zachytí jedním `except`.
@@ -99,3 +101,4 @@ Index ukládá cestu přesně tak, jak ji dostane v `FileInfo`. `fingerprint` ji
 - `remove_document` prochází všechna slova v indexu, ne jen slova daného dokumentu. Pro semestrální práci to stačí. U velkého indexu by se hodilo pamatovat si slova každého dokumentu.
 - Načtení nekontroluje, jestli posting odkazuje na existující dokument. Ručně upravený soubor s nesmysly by prošel.
 - Zápis i načtení pracují s celým indexem najednou, ne po částech.
+- Atomický zápis chrání před pádem programu. Před přejmenováním se nevolá `fsync`, takže při výpadku proudu ve špatnou chvíli by mohl zůstat prázdný soubor.

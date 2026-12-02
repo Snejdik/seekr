@@ -23,6 +23,7 @@ def save_index(index: InvertedIndex, path: Path | str) -> None:
 
     Nejdriv zapise do docasneho souboru a az potom ho prejmenuje na cilovy.
     Kdyz program spadne uprostred zapisu, puvodni soubor zustane cely.
+    Kdyz se zapis nepodari (plny disk, neexistujici slozka), vyhodi IndexFileError.
     """
     path = Path(path)
 
@@ -45,10 +46,15 @@ def save_index(index: InvertedIndex, path: Path | str) -> None:
     }
 
     tmp_path = Path(str(path) + ".tmp")
-    with tmp_path.open("w", encoding="utf-8") as file:
-        json.dump(data, file)
-    # Soubor je tady uz zavreny (konec with). Na Windows to je nutne.
-    os.replace(tmp_path, path)
+    try:
+        with tmp_path.open("w", encoding="utf-8") as file:
+            json.dump(data, file)
+        # Soubor je tady uz zavreny (konec with). Na Windows to je nutne.
+        os.replace(tmp_path, path)
+    except OSError:
+        # plny disk, neexistujici slozka, chybejici prava
+        tmp_path.unlink(missing_ok=True)
+        raise IndexFileError(path, "index nelze ulozit")
 
 
 def load_index(path: Path | str) -> InvertedIndex:
