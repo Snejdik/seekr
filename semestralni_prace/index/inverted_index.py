@@ -71,6 +71,10 @@ class InvertedIndex:
         """Vrati pocet dokumentu v indexu."""
         return len(self.documents)
 
+    def vocab_size(self) -> int:
+        """Vrati pocet ruznych slov (terminu) v indexu."""
+        return len(self.postings)
+
     def doc_length(self, doc_id: int) -> int:
         """Vrati pocet tokenu dokumentu. Potrebuje ho ranking."""
         return self.lengths[doc_id]

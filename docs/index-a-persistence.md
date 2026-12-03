@@ -89,6 +89,7 @@ Index ukládá cestu přesně tak, jak ji dostane v `FileInfo`. `fingerprint` ji
 | `remove_document(doc_id)` | smaže dokument i slova, která po něm zůstala prázdná |
 | `get_postings(term)` | vrátí `{doc_id: [pozice]}`, neznámé slovo dá prázdný slovník |
 | `doc_count()` | počet dokumentů |
+| `vocab_size()` | počet různých slov v indexu |
 | `doc_length(doc_id)` | počet tokenů dokumentu |
 | `avg_doc_length()` | průměrná délka, prázdný index dá 0.0 |
 | `get_info(doc_id)` | `FileInfo` dokumentu |
