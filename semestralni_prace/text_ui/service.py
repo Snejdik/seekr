@@ -15,6 +15,7 @@ Rozhodnutí:
 from __future__ import annotations
 
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
@@ -31,7 +32,19 @@ from .text import fingerprint, read_text, tokenize
 DEFAULT_INDEX = Path("seekr_index.json")
 EXTENSION = ".txt"
 SNIPPET_WIDTH = 160
-# tři konstanty, kam se ukládá index a jak dlouhý je výřez, když bude změna, tak na jednom místě
+
+# Režimy řazení. Výchozí je relevance (BM25), ostatní jsou volitelné.
+SORT_MODES = ("relevance", "count", "name", "date", "size", "length")
+DEFAULT_SORT = "relevance"
+# Přirozený směr: True = sestupně (nejvyšší, nejnovější, největší první).
+_NATURAL_DESCENDING = {
+    "relevance": True,
+    "count": True,
+    "name": False,
+    "date": True,
+    "size": True,
+    "length": True,
+}
 
 
 class FolderNotFoundError(SearchEngineError):
@@ -53,17 +66,11 @@ class UpdateReport:
 
 def collect_files(folder: Path | str) -> list[Path]:
     """Seřazený seznam .txt souborů ve složce (rekurzivně), s absolutními cestami."""
-    root = Path(
-        folder
-    ).resolve()  # převede zadanou složku na absolutní cestu, protože cesty v indexu jsou absolutní
+    root = Path(folder).resolve()
     if not root.is_dir():
-        raise FolderNotFoundError(folder)  # pokud není složka - vyhodí error
+        raise FolderNotFoundError(folder)
     return sorted(
-        p
-        for p in root.rglob("*")
-        if p.is_file()
-        and p.suffix.lower()
-        == EXTENSION  # rglob - projde složku s podsložkami a nechá soubory s příponou .txt, seřazené abecedně
+        p for p in root.rglob("*") if p.is_file() and p.suffix.lower() == EXTENSION
     )
 
 
@@ -75,22 +82,18 @@ def index_folder(
     report = IndexReport()
     index = InvertedIndex()
 
-    for path in collect_files(
-        folder
-    ):  # pro každý soubor zavolá fingerprint a read_text
+    for path in collect_files(folder):
         try:
             info = fingerprint(path)
             text = read_text(path)
-        except FileReadError as exc:  # v případě selhání čtení zachytí error, zapíše se soubor do report.skipped s důvodem a pokračujeme, díky tomu program nespadne
+        except FileReadError as exc:
             report.skipped.append((exc.path, exc.reason))
             continue
-        index.add_document(
-            info, tokenize(text)
-        )  # úspěšný soubor rozdělí tokenize na tokeny a předá indexu
+        index.add_document(info, tokenize(text))
         report.indexed += 1
 
-    save_index(index, index_path)  # index uloží na disk a spočítá unikátní slova a čas
-    report.unique_words = len(index.postings)
+    save_index(index, index_path)
+    report.unique_words = index.vocab_size()
     report.seconds = time.perf_counter() - start
     return report
 
@@ -99,29 +102,36 @@ def search(
     query: str,
     index_path: Path | str = DEFAULT_INDEX,
     limit: int = 10,
+    sort_by: str = DEFAULT_SORT,
+    descending: bool | None = None,
 ) -> list[SearchResult]:
-    """Najde dokumenty pro dotaz, seřadí je podle BM25 a doplní výřezy."""
+    """Najde dokumenty pro dotaz, seřadí je a doplní výřezy.
+
+    sort_by: relevance (BM25, výchozí), count (počet výskytů hledaných slov),
+        name (název souboru), date (čas změny), size (velikost souboru),
+        length (počet slov v dokumentu).
+    descending: None = přirozený směr režimu (u name vzestupně, jinak sestupně).
+    Při shodě klíče rozhoduje vždy cesta vzestupně. SearchResult.score zůstává
+    skóre BM25 bez ohledu na zvolené řazení.
+    """
     if limit < 1:
         raise ValueError("limit musí být kladné číslo")
+    if sort_by not in SORT_MODES:
+        raise ValueError(
+            f"neznámé řazení '{sort_by}', povolené: {', '.join(SORT_MODES)}"
+        )
 
-    index = load_index(
-        index_path
-    )  # načtení indexu, přečte soubor z disku. Při hledání se čte jen index
-    found = run_query(
-        query, index, tokenize
-    )  # převede text dotazu na strom a vyhodnotí. Vrátí množinu čísel dokumentů (doc_ids) a seznam hledaných slov (terms).
-    # zadaný dotaz prochází funkcí tokenize (KŮŇ -> kun)
-    ranked = _rank(
-        index, list(found.terms), found.doc_ids
-    )  # pro každý nalezený dokument sestaví údaje pro BM25 (četnost slova, v kolika dokumentech je slovo, ...)
+    index = load_index(index_path)
+    found = run_query(query, index, tokenize)
+    ranked = _rank(index, list(found.terms), found.doc_ids)
+    if descending is None:
+        descending = _NATURAL_DESCENDING[sort_by]
+    ordered = _sort_results(index, ranked, found.terms, sort_by, descending)
 
     results = []
-    for result in ranked[:limit]:  # výřez se čte jen u zobrazených výsledků
+    for result in ordered[:limit]:  # výřez se čte jen u zobrazených výsledků
         results.append(replace(result, snippet=_snippet(result.path, found.terms)))
     return results
-
-
-# z prvních limit výsledků se přečte soubor a vyřízne text kolem shody - doplní výřez do výsledku - searchresult je zmrazený
 
 
 def update_folder(
@@ -132,7 +142,8 @@ def update_folder(
     files = collect_files(folder)
     index = load_index(index_path)
 
-    # soubory předem ověříme
+    # update_index (část 4) zatím na vadném novém souboru spadne, proto nové
+    # soubory předem ověříme. TODO: smazat, až to ošetří část 4.
     known = {info.path for info in index.documents.values()}
     usable: list[Path] = []
     skipped: list[tuple[str, str]] = []
@@ -145,40 +156,32 @@ def update_folder(
                 continue
         usable.append(path)
 
-    summary = update_index(
-        index, usable
-    )  # porovná disk s indexem a vrátí, co je nové, změněné, smazané a nezměněné
+    summary = update_index(index, usable)
     if summary.added or summary.modified or summary.deleted:
         save_index(index, index_path)
     return UpdateReport(summary, skipped, time.perf_counter() - start)
 
 
-# pokud se cokoli změnilo, index uloží. Beze změn se na disk nezapisuje
-
-
 def _rank(
     index: InvertedIndex, terms: list[str], doc_ids: set[int]
 ) -> list[SearchResult]:
-    """Přeloží doc_id na cesty a spočítá BM25."""
-    paths = {
-        doc_id: index.get_info(doc_id).path for doc_id in doc_ids
-    }  # get_info(doc_id).path - ranking pracuje s cestami
+    """Přeloží doc_id na cesty a spočítá BM25.
+
+    TODO: patří spíš do části 4 (rank(index, terms, doc_ids)).
+    """
+    paths = {doc_id: index.get_info(doc_id).path for doc_id in doc_ids}
     doc_term_freqs: dict[str, dict[str, int]] = {}
     doc_lengths: dict[str, int] = {}
     for doc_id, path in paths.items():
-        doc_lengths[path] = index.doc_length(
-            doc_id
-        )  # délka dokumentů (počet tokenů) uložená pod cestou
+        doc_lengths[path] = index.doc_length(doc_id)
         doc_term_freqs[path] = {
             term: len(index.get_postings(term)[doc_id])
             for term in terms
             if doc_id in index.get_postings(term)
         }
-    doc_freqs = {
-        term: len(index.get_postings(term)) for term in terms
-    }  # v kolika dokumentech je slovo
+    doc_freqs = {term: len(index.get_postings(term)) for term in terms}
 
-    return rank_documents(  # zavolá se i s průměrnou délkou dokumentu, celkovým počtem dokumentů. Vrátí seřazený seznam
+    return rank_documents(
         terms,
         list(paths.values()),
         doc_term_freqs,
@@ -187,6 +190,36 @@ def _rank(
         index.avg_doc_length(),
         index.doc_count(),
     )
+
+
+def _sort_results(
+    index: InvertedIndex,
+    results: list[SearchResult],
+    terms: tuple[str, ...],
+    sort_by: str,
+    descending: bool,
+) -> list[SearchResult]:
+    """Seřadí výsledky podle zvoleného režimu, při shodě podle cesty vzestupně."""
+
+    def doc_id(result: SearchResult) -> int:
+        found_id = index.get_doc_id(result.path)
+        assert found_id is not None  # výsledek pochází z indexu
+        return found_id
+
+    keys: dict[str, Callable[[SearchResult], float | str]] = {
+        "relevance": lambda r: r.score,
+        "count": lambda r: sum(
+            len(index.get_postings(term).get(doc_id(r), ())) for term in terms
+        ),
+        "name": lambda r: Path(r.path).name.lower(),
+        "date": lambda r: index.get_info(doc_id(r)).mtime,
+        "size": lambda r: index.get_info(doc_id(r)).size,
+        "length": lambda r: index.doc_length(doc_id(r)),
+    }
+    # Dvě stabilní řazení: nejdřív podle cesty, pak podle klíče. Shody klíče tak
+    # zůstanou seřazené podle cesty bez ohledu na směr (reverse zachovává stabilitu).
+    by_path = sorted(results, key=lambda r: r.path)
+    return sorted(by_path, key=keys[sort_by], reverse=descending)
 
 
 def _snippet(path: str, terms: tuple[str, ...]):
