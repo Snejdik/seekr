@@ -99,6 +99,17 @@ def test_doc_count(index: InvertedIndex) -> None:
     assert index.doc_count() == 2
 
 
+def test_vocab_size_counts_each_word_once(index: InvertedIndex) -> None:
+    assert index.vocab_size() == 0
+
+    index.add_document(make_info("a.txt"), [Token("python", 0), Token("je", 1)])
+    index.add_document(make_info("b.txt"), [Token("java", 0), Token("je", 1)])
+    assert index.vocab_size() == 3  # python, java, je (je je v obou dokumentech)
+
+    index.remove_document(0)
+    assert index.vocab_size() == 2  # python zmizel, je a java zustaly
+
+
 def test_doc_length_and_average(index: InvertedIndex) -> None:
     a = index.add_document(make_info("a.txt"), [Token("x", i) for i in range(4)])
     b = index.add_document(make_info("b.txt"), [Token("y", i) for i in range(3)])
