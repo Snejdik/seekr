@@ -6,6 +6,7 @@ from collections.abc import Iterable
 from pathlib import Path
 
 from semestralni_prace.index.inverted_index import InvertedIndex
+from semestralni_prace.models import FileReadError
 from semestralni_prace.ranking.change_detector import detect_changes
 from semestralni_prace.ranking.changes import ChangeStatus, UpdateSummary
 from semestralni_prace.text_ui.text import read_text, tokenize
@@ -22,6 +23,7 @@ def update_index(
     added: list[str] = []
     modified: list[str] = []
     deleted: list[str] = []
+    skipped: list[str] = []
     unchanged = 0
 
     for path, (status, info) in sorted(changes.items()):
@@ -38,20 +40,27 @@ def update_index(
             doc_id = index.get_doc_id(path)
             if doc_id is not None:
                 index.remove_document(doc_id)
-            if info is not None:
-                tokens = tokenize(read_text(path))
-                index.add_document(info, tokens)
-            modified.append(path)
+            try:
+                if info is not None:
+                    tokens = tokenize(read_text(path))
+                    index.add_document(info, tokens)
+                modified.append(path)
+            except FileReadError:
+                skipped.append(path)
 
         elif status is ChangeStatus.ADDED:
-            if info is not None:
-                tokens = tokenize(read_text(path))
-                index.add_document(info, tokens)
-            added.append(path)
+            try:
+                if info is not None:
+                    tokens = tokenize(read_text(path))
+                    index.add_document(info, tokens)
+                added.append(path)
+            except FileReadError:
+                skipped.append(path)
 
     return UpdateSummary(
         added=tuple(added),
         modified=tuple(modified),
         deleted=tuple(deleted),
+        skipped=tuple(skipped),
         unchanged=unchanged,
     )

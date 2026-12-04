@@ -22,4 +22,5 @@ class UpdateSummary:
     added: tuple[str, ...] = field(default_factory=tuple)
     modified: tuple[str, ...] = field(default_factory=tuple)
     deleted: tuple[str, ...] = field(default_factory=tuple)
+    skipped: tuple[str, ...] = field(default_factory=tuple)
     unchanged: int = 0
