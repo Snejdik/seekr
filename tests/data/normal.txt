@@ -1,2 +1,4 @@
 Python supports generators and iterators.
 Iterator protocol is simple.
+Python is best language. 
+Python is friend. 
