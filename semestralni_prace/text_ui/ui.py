@@ -18,7 +18,7 @@ from . import service
 
 _HIGHLIGHT = "\033[1;33m"  # ANSI KÓD - nastaví tučně žluté zvýraznění textu v terminálu
 _RESET = "\033[0m"  # vrátí text na původní vzhled
-_SORT_LABELS = {
+SORT_LABELS = {
     "relevance": "relevance",
     "count": "počet výskytů",
     "name": "název",
@@ -120,7 +120,7 @@ def _cmd_search(args: argparse.Namespace) -> int:
         print("Nic nenalezeno.")
         return 0
     if args.sort != service.DEFAULT_SORT:
-        print(f"Řazeno podle: {_SORT_LABELS[args.sort]}")
+        print(f"Řazeno podle: {SORT_LABELS[args.sort]}")
     color = _use_color(args.no_color)
     for number, result in enumerate(results, start=1):
         print(f"{number}. {display_path(result.path)} score: {result.score:.2f}")
@@ -146,6 +146,20 @@ def _cmd_update(args: argparse.Namespace) -> int:
         for path in paths:
             print(f"{sign} {display_path(path)}")
     _print_skipped(report.skipped)
+    return 0
+
+
+def _cmd_gui(args: argparse.Namespace) -> int:
+    """Spustí grafické uživatelské rozhraní programu."""
+    try:
+        from . import gui  # Tkinter se načte až tady, CLI funguje i bez něj
+    except ImportError:
+        print(
+            "Chyba: Tkinter není k dispozici (na Linuxu balíček python3-tk).",
+            file=sys.stderr,
+        )
+        return 1
+    gui.run(args.index)
     return 0
 
 
@@ -211,6 +225,10 @@ def build_parser() -> argparse.ArgumentParser:
     update.add_argument("folder", type=Path, help="složka s .txt soubory")
     add_index_option(update)
     update.set_defaults(handler=_cmd_update)
+
+    gui = commands.add_parser("gui", help="otevře okno aplikace")
+    add_index_option(gui)
+    gui.set_defaults(handler=_cmd_gui)
 
     return parser
 
