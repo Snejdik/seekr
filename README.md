@@ -16,10 +16,21 @@ uv run pre-commit install
 `pre-commit install` staci udelat jednou. Pri kazdem `git commit` se pak
 automaticky spusti `ruff` a `pytest`.
 
-## Spusteni
+## Spuštění
 
-```bash
-uv run python -m semestralni_prace.main
+Všechny příkazy se spouští z kořene projektu (složka s `pyproject.toml`):
+
+```powershell
+uv run python -m semestralni_prace <příkaz> [argumenty]
+```
+
+Funguje i alternativní zápis `uv run python -m semestralni_prace.main <příkaz>`.
+
+Nápovědu zobrazí:
+
+```powershell
+uv run python -m semestralni_prace --help
+uv run python -m semestralni_prace search --help
 ```
 
 ## Prikazy
