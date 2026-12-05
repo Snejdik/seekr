@@ -55,6 +55,7 @@ def indexed(docs: Path, index_path: Path) -> Path:
 
 
 def test_collect_files_only_txt_recursive_sorted_absolute(docs):
+    """Jen .txt (i velkou příponou), rekurzivně, seřazeně, s absolutními cestami."""
     write(docs / "poznamky.md", "python")
     write(docs / "UPPER.TXT", "velka pripona")
     files = service.collect_files(docs)
@@ -95,6 +96,7 @@ def test_index_folder_report_and_index_file(docs, index_path):
 
 
 def test_index_folder_skips_bad_files_with_reason(docs, index_path):
+    """Prázdný, binární a špatně kódovaný soubor se přeskočí a nese důvod."""
     write(docs / "prazdny.txt", "")
     (docs / "binarni.txt").write_bytes(b"a\x00b")
     (docs / "cp1250.txt").write_bytes("Příliš žluťoučký".encode("cp1250"))
@@ -118,12 +120,14 @@ def test_index_folder_empty_folder(tmp_path, index_path):
 
 
 def test_index_folder_document_without_words(docs, index_path):
+    """Soubor jen s interpunkcí se zaindexuje, i když nemá žádná slova."""
     write(docs / "interpunkce.txt", "!!! ... ???")
     report = service.index_folder(docs, index_path)
     assert report.indexed == 4
 
 
 def test_index_folder_missing_folder(tmp_path, index_path):
+    """Neexistující složka vyvolá chybu a soubor indexu se nevytvoří."""
     with pytest.raises(FolderNotFoundError):
         service.index_folder(tmp_path / "neexistuje", index_path)
     assert not index_path.exists()
@@ -156,6 +160,7 @@ def test_search_ignores_diacritics_and_case(indexed, index_path):
 
 
 def test_search_highlights_original_text_with_diacritics(indexed, index_path):
+    """Zvýrazní se původní tvar (kůň), i když se hledalo bez diakritiky."""
     snippet = service.search("kun", index_path)[0].snippet
     assert snippet is not None
     assert [snippet.text[a:b] for a, b in snippet.highlights] == ["kůň"]
@@ -184,6 +189,7 @@ def test_search_no_match(indexed, index_path):
 
 
 def test_search_sorted_by_relevance_not_by_name(tmp_path, index_path):
+    """Výchozí řazení je podle skóre BM25, ne podle názvu souboru."""
     folder = tmp_path / "rel"
     write(folder / "a.txt", "python other other other other")
     write(folder / "b.txt", "python python python python other")
@@ -195,6 +201,7 @@ def test_search_sorted_by_relevance_not_by_name(tmp_path, index_path):
 
 
 def test_search_equal_scores_sorted_by_path(tmp_path, index_path):
+    """Při stejném skóre rozhoduje cesta vzestupně, pořadí je tedy stabilní."""
     folder = tmp_path / "shoda"
     write(folder / "b.txt", "python slovo")
     write(folder / "a.txt", "python slovo")
@@ -235,6 +242,7 @@ def test_search_corrupt_index_file(tmp_path):
 
 
 def test_search_snippet_is_none_when_file_disappeared(indexed, index_path):
+    """Soubor smazaný po indexaci zůstane ve výsledcích, jen bez výřezu."""
     (indexed / "python.txt").unlink()
     results = service.search("generators", index_path)
     assert [Path(r.path).name for r in results] == ["python.txt"]
@@ -245,6 +253,7 @@ def test_search_snippet_is_none_when_file_disappeared(indexed, index_path):
 
 
 def test_update_without_changes_does_not_save(indexed, index_path, monkeypatch):
+    """Bez změn na disku se index znovu neukládá."""
     saved = []
     monkeypatch.setattr(service, "save_index", lambda *args: saved.append(args))
     report = service.update_folder(indexed, index_path)
@@ -256,6 +265,7 @@ def test_update_without_changes_does_not_save(indexed, index_path, monkeypatch):
 
 
 def test_update_touched_file_with_same_content_is_unchanged(indexed, index_path):
+    """Změněný čas úpravy bez změny obsahu není změna (rozhoduje SHA-256)."""
     target = indexed / "java.txt"
     os.utime(target, (1_000_000_000, 1_000_000_000))
     report = service.update_folder(indexed, index_path)
@@ -309,6 +319,7 @@ def test_update_second_run_finds_nothing_new(indexed, index_path):
 
 
 def test_update_bad_new_files_are_skipped_not_fatal(indexed, index_path):
+    """Vadné nové soubory se přeskočí a dobrý soubor se přesto zaindexuje."""
     write(indexed / "prazdny.txt", "")
     (indexed / "binarni.txt").write_bytes(b"a\x00b")
     write(indexed / "dobry.txt", "dobry novy soubor")
@@ -329,6 +340,7 @@ def test_update_missing_folder(indexed, index_path, tmp_path):
 
 
 def test_update_indexed_file_becomes_empty(indexed, index_path):
+    """Soubor, který se stal prázdným, zmizí z hledání a update nespadne."""
     write(indexed / "java.txt", "")
     service.update_folder(indexed, index_path)
     assert found("language", index_path) == []
@@ -393,6 +405,7 @@ def test_sort_reversed_direction(sorted_docs, index_path, sort_by, expected):
 
 @pytest.mark.parametrize("descending", [True, False])
 def test_sort_ties_are_ordered_by_path(tmp_path, index_path, descending):
+    """Shoda klíče řazení se řeší cestou vzestupně v obou směrech."""
     folder = tmp_path / "shoda"
     write(folder / "y.txt", "python")
     write(folder / "x.txt", "python")
@@ -403,10 +416,12 @@ def test_sort_ties_are_ordered_by_path(tmp_path, index_path, descending):
 
 
 def test_sort_limit_applies_after_sorting(sorted_docs, index_path):
+    """Limit se použije až po seřazení, vrací tedy první výsledek řazení."""
     assert found("python", index_path, sort_by="size", limit=1) == ["b.txt"]
 
 
 def test_sort_keeps_score_as_bm25_and_snippet(sorted_docs, index_path):
+    """Změna řazení nemění zobrazené skóre BM25 ani výřezy."""
     by_size = {r.path: r for r in service.search("python", index_path, sort_by="size")}
     by_relevance = {r.path: r for r in service.search("python", index_path)}
     assert {p: r.score for p, r in by_size.items()} == {
@@ -416,6 +431,7 @@ def test_sort_keeps_score_as_bm25_and_snippet(sorted_docs, index_path):
 
 
 def test_sort_unknown_mode_is_checked_before_loading_index(tmp_path):
+    """Neznámý režim řazení selže hned, ještě před načtením indexu."""
     with pytest.raises(ValueError):
         service.search("python", tmp_path / "neexistuje.json", sort_by="barva")
 
