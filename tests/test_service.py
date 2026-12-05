@@ -328,10 +328,6 @@ def test_update_missing_folder(indexed, index_path, tmp_path):
         service.update_folder(tmp_path / "neexistuje", index_path)
 
 
-@pytest.mark.xfail(
-    reason="Část 4: update_index nezachytí chybu čtení u už zaindexovaného souboru.",
-    raises=SearchEngineError,
-)
 def test_update_indexed_file_becomes_empty(indexed, index_path):
     write(indexed / "java.txt", "")
     service.update_folder(indexed, index_path)

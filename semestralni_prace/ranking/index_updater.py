@@ -23,7 +23,7 @@ def update_index(
     added: list[str] = []
     modified: list[str] = []
     deleted: list[str] = []
-    skipped: list[str] = []
+    skipped: list[tuple[str, str]] = []
     unchanged = 0
 
     for path, (status, info) in sorted(changes.items()):
@@ -45,8 +45,8 @@ def update_index(
                     tokens = tokenize(read_text(path))
                     index.add_document(info, tokens)
                 modified.append(path)
-            except FileReadError:
-                skipped.append(path)
+            except FileReadError as exc:
+                skipped.append((path, exc.reason))
 
         elif status is ChangeStatus.ADDED:
             try:
@@ -54,8 +54,8 @@ def update_index(
                     tokens = tokenize(read_text(path))
                     index.add_document(info, tokens)
                 added.append(path)
-            except FileReadError:
-                skipped.append(path)
+            except FileReadError as exc:
+                skipped.append((path, exc.reason))
 
     return UpdateSummary(
         added=tuple(added),

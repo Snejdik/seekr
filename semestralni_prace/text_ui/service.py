@@ -142,33 +142,19 @@ def update_folder(
     files = collect_files(folder)
     index = load_index(index_path)
 
-    # update_index (část 4) zatím na vadném novém souboru spadne, proto nové
-    # soubory předem ověříme. TODO: smazat, až to ošetří část 4.
-    known = {info.path for info in index.documents.values()}
-    usable: list[Path] = []
-    skipped: list[tuple[str, str]] = []
-    for path in files:
-        if path.as_posix() not in known:
-            try:
-                read_text(path)
-            except FileReadError as exc:
-                skipped.append((exc.path, exc.reason))
-                continue
-        usable.append(path)
+    summary = update_index(index, files)
 
-    summary = update_index(index, usable)
-    if summary.added or summary.modified or summary.deleted:
+    # skipped může znamenat i odstranění starého záznamu, proto se ukládá i tehdy
+    if summary.added or summary.modified or summary.deleted or summary.skipped:
         save_index(index, index_path)
-    return UpdateReport(summary, skipped, time.perf_counter() - start)
+
+    return UpdateReport(summary, list(summary.skipped), time.perf_counter() - start)
 
 
 def _rank(
     index: InvertedIndex, terms: list[str], doc_ids: set[int]
 ) -> list[SearchResult]:
-    """Přeloží doc_id na cesty a spočítá BM25.
-
-    TODO: patří spíš do části 4 (rank(index, terms, doc_ids)).
-    """
+    """Přeloží doc_id na cesty a spočítá BM25."""
     paths = {doc_id: index.get_info(doc_id).path for doc_id in doc_ids}
     doc_term_freqs: dict[str, dict[str, int]] = {}
     doc_lengths: dict[str, int] = {}

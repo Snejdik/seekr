@@ -298,6 +298,17 @@ def test_search_corrupted_index(indexed, index_path, capsys):
     assert err.startswith("Chyba:")
 
 
+def test_update_modified_file_becoming_empty_is_skipped(indexed, index_path, capsys):
+    write(indexed / "java.txt", "")
+    code, _out, err = run(["update", indexed, "--index", index_path], capsys)
+    assert code == 0
+    assert "Přeskočeno souborů: 1" in err
+    assert "java.txt" in err
+    assert (
+        "Nic nenalezeno." in run(["search", "java", "--index", index_path], capsys)[1]
+    )
+
+
 def test_search_colors_matches_on_terminal(indexed, index_path, monkeypatch, capsys):
     monkeypatch.setattr(ui, "_use_color", lambda no_color: not no_color)
     _, out, _ = run(["search", "python", "--index", index_path], capsys)
