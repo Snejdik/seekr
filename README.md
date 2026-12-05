@@ -45,7 +45,7 @@ Po `uv add` commitni `pyproject.toml` i `uv.lock`.
 
 ## Příkazy pokračování
 
-Všechny tři příkazy (index, search, update) mají přepínač `--index CESTA`, který určuje soubor s indexem (výchozí je `seekr_index.json` v aktuální složce). U `index`, `search` a `update` musí být stejný, jinak se hledá v jiném indexu, než který byl vytvořen.
+Všechny čtyři příkazy (index, search, update, gui) mají přepínač `--index CESTA`, který určuje soubor s indexem (výchozí je `seekr_index.json` v aktuální složce). U všech příkazů musí být stejný, jinak se hledá v jiném indexu, než který byl vytvořen.
 
 ### `index` – vytvoření indexu
 
@@ -109,6 +109,28 @@ přidáno: 1, změněno: 1, smazáno: 1, beze změny: 1
 
 Změnu souboru poznává nejdřív podle velikosti a času změny, a pokud se liší, ověří ji ještě otiskem SHA-256, takže pouhé „dotčení“ souboru se nepočítá jako změna.
 
+Nové soubory, které nejdou přečíst (prázdné, binární, nečitelné), se přeskočí a vypíšou na standardní chybový výstup stejně jako u `index`.
+
+### `gui` – okno aplikace
+
+```powershell
+uv run python -m semestralni_prace gui [--index CESTA]
+```
+
+Otevře okno v Tkinteru (součást standardní knihovny Pythonu, nepřidává žádnou závislost). Okno volá stejné funkce ze `service.py` jako příkazová řádka.
+
+| Prvek | Co dělá |
+|---|---|
+| Složka, `Vybrat…` | složka s `.txt` soubory (výběr přes dialog) |
+| `Indexovat` | vytvoří index od nuly, přeskočené soubory vypíše do plochy s výsledky |
+| `Aktualizovat` | aktualizuje index podle změn na disku, vypíše přidané (`+`), změněné (`~`) a smazané (`-`) soubory |
+| Dotaz, `Hledat` | dotaz se stejnou syntaxí jako v CLI, hledat jde i klávesou Enter |
+| Řazení, Směr | stejné režimy jako `--sort` a `--asc` / `--desc` (výchozí relevance a přirozený směr) |
+| Plocha s výsledky | cesta, skóre BM25 a výřez, nalezená slova jsou zvýrazněná žlutě |
+| Stavový řádek | počet výsledků, souhrn indexace, chyby červeně (například vadný dotaz nebo chybějící index) |
+
+Okno zobrazí nejvýše 20 výsledků. Tkinter se načítá až při příkazu `gui`, takže ostatní příkazy fungují i bez něj. Na Linuxu může být potřeba balíček `python3-tk`, jinak program vypíše chybu a skončí s kódem `1`.
+
 ## Syntaxe dotazu
 
 | Zápis | Význam |
@@ -156,7 +178,7 @@ Všechny chyby projektu dědí z `SearchEngineError`, kterou CLI zachytává na 
 ## Struktura
 
 ```
-semestralni_prace/   zdrojovy kod
+semestralni_prace/   zdrojovy kod (podbalicky text_ui, index, query, ranking)
 tests/               testy
 pyproject.toml       zavislosti a nastaveni
 ```
@@ -166,14 +188,15 @@ pyproject.toml       zavislosti a nastaveni
 1. **Indexace:** `text.py` přečte soubor, text se rozdělí na slova, ta se převedou na malá písmena bez diakritiky a uloží se do invertovaného indexu (slovo → dokumenty a pozice).
 2. **Dotaz:** `lexer.py` a `parser.py` převedou text dotazu na strom. Slova dotazu se normalizují stejnou funkcí jako dokumenty. `evaluator.py` strom vyhodnotí nad posting listy a vrátí množinu vyhovujících dokumentů.
 3. **Ranking:** `bm25.py` spočítá relevanci každého nalezeného dokumentu.
-4. **Výpis:** `service.py` výsledky seřadí, doplní výřezy z původních souborů a `ui.py` je vypíše.
+4. **Výpis:** `service.py` výsledky seřadí, doplní výřezy z původních souborů a `ui.py` je vypíše v terminálu, nebo `gui.py` v okně.
 
 ### Rozhodnutí
 
 - Soubor indexu je ve výchozím stavu `seekr_index.json` v aktuální složce, tedy mimo indexovanou složku, takže se nezaindexuje sám.
 - Indexují se jen soubory `.txt` včetně podsložek, ve kódování UTF-8 (BOM se ignoruje). Soubory v UTF-16 skončí jako binární kvůli nulovým bajtům.
 - Cesty v indexu jsou absolutní, takže `update` funguje odkudkoli a výřez se vždy najde.
-- Rozhraní (`ui.py`) neobsahuje žádnou logiku hledání, jen zpracuje argumenty, zavolá `service.py` a vypíše výsledek.
+- Rozhraní (`ui.py` a `gui.py`) neobsahuje žádnou logiku hledání, jen zpracuje vstup, zavolá `service.py` a zobrazí výsledek.
+- GUI je v Tkinteru, protože je ve standardní knihovně a nepřidává závislost do `pyproject.toml` a `uv.lock`. Okno je v samostatném `gui.py`, aby se Tkinter načítal jen tehdy, když se opravdu spustí.
 
 ## Vývoj
 
@@ -183,7 +206,7 @@ pyproject.toml       zavislosti a nastaveni
 uv run pytest tests -q
 ```
 
-Testy pokrývají jednotlivé části i celý program včetně spuštění přes `python -m`.
+Testy pokrývají jednotlivé části i celý program včetně spuštění přes `python -m`. Testy okna se na počítači bez displeje samy přeskočí.
 
 ### Lint a formátování
 
@@ -201,7 +224,7 @@ Změny se vyvíjejí ve feature větvích (například `feature/text-ui`). Soubo
 ## Známá omezení
 
 - Filtrovat výsledky podle vlastností souboru (složka, název, datum, velikost) nelze, podle nich se dá jen řadit.
-- Při `update` selže celá aktualizace, pokud se už zaindexovaný soubor změní na prázdný nebo binární.
+- GUI při indexaci a aktualizaci na chvíli přestane reagovat, dokud operace neskončí.
 
 # Rozdělení týmu
 1. Miloš Bínek - Textová vrstva, CLI a GUI
