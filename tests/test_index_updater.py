@@ -76,3 +76,29 @@ def test_update_index_handles_added_modified_deleted_and_unchanged(
 
     assert index.get_doc_id(deleted.as_posix()) is None
     assert index.get_postings("smazane") == {}
+
+
+def test_update_index_skips_file_that_disappears_during_detection(
+    tmp_path: Path,
+) -> None:
+    """Chyba detekce jednoho souboru nesmí zastavit aktualizaci ostatních."""
+    vanished = tmp_path / "vanished.txt"
+    good = tmp_path / "good.txt"
+    vanished.write_text("brzy zmizí", encoding="utf-8")
+    good.write_text("platný dokument", encoding="utf-8")
+    paths = [vanished, good]
+    vanished.unlink()
+
+    index = InvertedIndex()
+    summary = update_index(index, paths)
+
+    assert summary.added == (good.as_posix(),)
+    assert summary.modified == ()
+    assert summary.deleted == ()
+    assert summary.unchanged == 0
+    assert len(summary.skipped) == 1
+    skipped_path, reason = summary.skipped[0]
+    assert skipped_path == vanished.as_posix()
+    assert reason
+    assert index.doc_count() == 1
+    assert index.get_doc_id(good.as_posix()) is not None
