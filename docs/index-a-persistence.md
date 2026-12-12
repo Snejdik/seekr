@@ -32,6 +32,10 @@ Bez pozic bychom věděli jen to, že slovo v dokumentu někde je. Fráze jako `
 
 Ke každému dokumentu si index pamatuje `FileInfo` (cesta, velikost, čas změny, hash) a počet tokenů. Ranking potřebuje délky a průměrnou délku kolekce (`doc_length`, `avg_doc_length`). Podle velikosti, času změny a hashu pak část 4 pozná, že se soubor změnil.
 
+### Slova každého dokumentu
+
+Index si kromě `postings` drží i opačný směr: `doc_terms` říká, která slova obsahuje který dokument. `remove_document` tak projde jen slova mazaného dokumentu a ne celý slovník. Do souboru se `doc_terms` neukládá, `load_index` ho složí z `postings`, takže formát zůstal ve verzi 1.
+
 ### Proč JSON s verzí
 
 - Soubor se dá otevřít a přečíst, takže se snadno ladí.
@@ -77,9 +81,11 @@ Načtení kontroluje soubor krok po kroku. Každý druh problému má vlastní v
 | platný JSON, ale není to náš index | `ForeignIndexFileError` |
 | náš index v jiné verzi formátu | `UnsupportedIndexVersionError` |
 
+Špatná struktura znamená i špatný typ hodnoty (třeba `"length": "3"`) nebo slovo, které odkazuje na neexistující dokument. Bez téhle kontroly by se soubor načetl a program by spadl až při hledání na `TypeError` nebo `KeyError`.
+
 ### Cesty
 
-Index ukládá cestu přesně tak, jak ji dostane v `FileInfo`. `fingerprint` ji vrací s lomítky `/` (`as_posix()`), takže vypadá stejně na Windows i na macOS. Aby byla navíc relativní ke složce, kterou uživatel indexuje, musí to zajistit volající (`service.py`). Index to nevynucuje a zatím to není ověřené, protože `service.py` ještě neexistuje.
+Index ukládá cestu přesně tak, jak ji dostane v `FileInfo`. `service.py` indexuje absolutní cesty a `fingerprint` je vrací s lomítky `/` (`as_posix()`). Díky tomu `update` funguje z libovolné složky a výřez se vždy najde. Po přesunutí nebo přejmenování složky se cesty v indexu přestanou shodovat a je potřeba spustit `index` znovu.
 
 ## API
 
@@ -99,7 +105,6 @@ Index ukládá cestu přesně tak, jak ji dostane v `FileInfo`. `fingerprint` ji
 
 ## Známá omezení
 
-- `remove_document` prochází všechna slova v indexu, ne jen slova daného dokumentu. Pro semestrální práci to stačí. U velkého indexu by se hodilo pamatovat si slova každého dokumentu.
-- Načtení nekontroluje, jestli posting odkazuje na existující dokument. Ručně upravený soubor s nesmysly by prošel.
+- Načtení kontroluje typy a odkazy, ne smysl hodnot. Záporná délka dokumentu by prošla.
 - Zápis i načtení pracují s celým indexem najednou, ne po částech.
 - Atomický zápis chrání před pádem programu. Před přejmenováním se nevolá `fsync`, takže při výpadku proudu ve špatnou chvíli by mohl zůstat prázdný soubor.
