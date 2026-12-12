@@ -49,6 +49,7 @@ def test_save_and_load_gives_same_index(index: InvertedIndex, tmp_path: Path) ->
     assert loaded.documents == index.documents
     assert loaded.lengths == index.lengths
     assert loaded.path_to_id == index.path_to_id
+    assert loaded.doc_terms == index.doc_terms
     assert loaded.next_id == index.next_id
 
 
@@ -198,3 +199,69 @@ def test_error_message_has_path_and_reason(tmp_path: Path) -> None:
 
     assert "index.json" in str(error.value)
     assert "prazdny" in str(error.value)
+
+
+@pytest.mark.parametrize(
+    "field, value",
+    [
+        ("path", 5),
+        ("sha256", None),
+        ("size", "10"),
+        ("mtime", "1.5"),
+        ("length", "3"),
+        ("length", True),
+    ],
+)
+def test_wrong_type_in_document_raises_corrupt(
+    field: str, value: object, saved_data: dict, tmp_path: Path
+) -> None:
+    file = tmp_path / "index.json"
+    saved_data["documents"]["0"][field] = value
+    file.write_text(json.dumps(saved_data), encoding="utf-8")
+
+    with pytest.raises(CorruptIndexFileError, match="struktur"):
+        load_index(file)
+
+
+@pytest.mark.parametrize("positions", [5, "0", None, ["0"], [[]]])
+def test_wrong_positions_raise_corrupt(
+    positions: object, saved_data: dict, tmp_path: Path
+) -> None:
+    file = tmp_path / "index.json"
+    saved_data["postings"]["python"]["0"] = positions
+    file.write_text(json.dumps(saved_data), encoding="utf-8")
+
+    with pytest.raises(CorruptIndexFileError, match="struktur"):
+        load_index(file)
+
+
+def test_posting_to_unknown_document_raises_corrupt(
+    saved_data: dict, tmp_path: Path
+) -> None:
+    file = tmp_path / "index.json"
+    saved_data["postings"]["python"]["99"] = [0]
+    file.write_text(json.dumps(saved_data), encoding="utf-8")
+
+    with pytest.raises(CorruptIndexFileError, match="struktur"):
+        load_index(file)
+
+
+def test_save_under_a_file_raises_index_error(
+    index: InvertedIndex, tmp_path: Path
+) -> None:
+    # cast cesty je soubor, takze nejde zapsat ani smazat docasny soubor
+    (tmp_path / "soubor.txt").write_text("x", encoding="utf-8")
+
+    with pytest.raises(IndexFileError):
+        save_index(index, tmp_path / "soubor.txt" / "index.json")
+
+
+def test_remove_document_after_load(index: InvertedIndex, tmp_path: Path) -> None:
+    file = tmp_path / "index.json"
+    save_index(index, file)
+    loaded = load_index(file)
+
+    loaded.remove_document(0)
+
+    assert "python" not in loaded.postings
+    assert loaded.get_postings("je") == {1: [1]}

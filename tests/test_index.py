@@ -129,3 +129,14 @@ def test_document_without_words(index: InvertedIndex) -> None:
     assert index.doc_length(doc_id) == 0
     assert index.doc_count() == 1
     assert index.get_info(doc_id).path == "a.txt"
+
+
+def test_doc_terms_follow_add_and_remove(index: InvertedIndex) -> None:
+    index.add_document(make_info("a.txt"), [Token("x", 0), Token("x", 1)])
+    index.add_document(make_info("b.txt"), [Token("y", 0)])
+
+    assert index.doc_terms == {0: {"x"}, 1: {"y"}}
+
+    index.remove_document(0)
+
+    assert index.doc_terms == {1: {"y"}}

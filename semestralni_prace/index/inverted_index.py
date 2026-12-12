@@ -16,6 +16,9 @@ class InvertedIndex:
         self.lengths: dict[int, int] = {}
         # cesta -> cislo dokumentu (poznam, jestli soubor uz v indexu je)
         self.path_to_id: dict[str, int] = {}
+        # cislo dokumentu -> slova, ktera obsahuje (at se pri mazani neprochazi
+        # cely slovnik). Do souboru se neuklada, load_index ji slozi z postings.
+        self.doc_terms: dict[int, set[str]] = {}
         # cislo pro dalsi pridany dokument, po smazani se nevraci zpet
         self.next_id: int = 0
 
@@ -34,12 +37,14 @@ class InvertedIndex:
         self.documents[doc_id] = info
         self.lengths[doc_id] = len(tokens)
         self.path_to_id[info.path] = doc_id
+        self.doc_terms[doc_id] = set()
 
         for token in tokens:
             docs = self.postings[token.term]
             if doc_id not in docs:
                 docs[doc_id] = []
             docs[doc_id].append(token.position)
+            self.doc_terms[doc_id].add(token.term)
         return doc_id
 
     def remove_document(self, doc_id: int) -> None:
@@ -50,17 +55,13 @@ class InvertedIndex:
         del self.documents[doc_id]
         del self.lengths[doc_id]
 
-        # Pri prochazeni slovniku se z nej nesmi mazat. Prazdna slova si
-        # proto poznacim a smazu je az po cyklu.
-        empty_terms = []
-        for term, docs in self.postings.items():
-            if doc_id in docs:
-                del docs[doc_id]
+        # Projdou se jen slova tohoto dokumentu.
+        for term in self.doc_terms[doc_id]:
+            docs = self.postings[term]
+            del docs[doc_id]
             if not docs:
-                empty_terms.append(term)
-
-        for term in empty_terms:
-            del self.postings[term]
+                del self.postings[term]
+        del self.doc_terms[doc_id]
 
     def get_postings(self, term: str) -> dict[int, list[int]]:
         """Vrati {doc_id: [pozice]} pro slovo. Neznamy termin da prazdny slovnik."""
